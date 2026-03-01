@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Fixed DJ Visualizer</title>
+
+<style>
+body { margin:0; background:black; overflow:hidden; }
+
+#container{
+  position:relative;
+  width:360px;
+  height:640px;
+  margin:auto;
+  overflow:hidden;
+}
+
+#bgImage{
+  position:absolute;
+  width:100%;
+  height:100%;
+  background-size:cover;
+  background-position:center;
+  filter:blur(25px) brightness(60%);
+  transform:scale(1.2);
+}
+
+canvas{
+  position:absolute;
+  width:100%;
+  height:100%;
+}
+
+#centerImg{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:140px;
+  height:140px;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  object-fit:cover;
+  box-shadow:0 0 40px cyan;
+}
+
+.watermark{
+  position:absolute;
+  bottom:10px;
+  right:10px;
+  color:white;
+  font-size:14px;
+}
+
+.controls{
+  text-align:center;
+  margin-top:10px;
+}
+
+button{
+  padding:6px 12px;
+  margin:4px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="container">
+  <div id="bgImage"></div>
+  <canvas id="visualizer" width="360" height="640"></canvas>
+  <img id="centerImg">
+  <div class="watermark">vibehunter649</div>
+</div>
+
+<div class="controls">
+  BG <input type="file" id="bgUpload" accept="image/*"><br>
+  Image <input type="file" id="imgUpload" accept="image/*"><br>
+  Song <input type="file" id="audioUpload" accept="audio/*"><br>
+  <button id="startBtn">Start</button>
+  <button id="stopBtn">Download</button>
+</div>
+
+<script>
+const canvas = document.getElementById("visualizer");
+const ctx = canvas.getContext("2d");
+
+let audioCtx, analyser, audio, source;
+let dataArray, bufferLength;
+let mediaRecorder, recordedChunks = [];
+let stream;
+
+document.getElementById("bgUpload").onchange = e=>{
+  bgImage.style.backgroundImage =
+   `url(${URL.createObjectURL(e.target.files[0])})`;
+};
+
+document.getElementById("imgUpload").onchange = e=>{
+  centerImg.src =
+   URL.createObjectURL(e.target.files[0]);
+};
+
+document.getElementById("audioUpload").onchange = e=>{
+  audio = new Audio(URL.createObjectURL(e.target.files[0]));
+};
+
+document.getElementById("startBtn").onclick = async function(){
+
+  if(!audio) return alert("Song upload karo");
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  await audioCtx.resume();
+
+  analyser = audioCtx.createAnalyser();
+  source = audioCtx.createMediaElementSource(audio);
+
+  source.connect(analyser);
+  analyser.connect(audioCtx.destination);
+
+  analyser.fftSize = 128;
+  bufferLength = analyser.frequencyBinCount;
+  dataArray = new Uint8Array(bufferLength);
+
+  audio.play();
+  animate();
+
+  stream = canvas.captureStream(30);
+  mediaRecorder = new MediaRecorder(stream);
+
+  recordedChunks = [];
+
+  mediaRecorder.ondataavailable = e=>{
+    if(e.data.size>0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.start();
+};
+
+document.getElementById("stopBtn").onclick = function(){
+  if(!mediaRecorder) return;
+
+  mediaRecorder.stop();
+
+  mediaRecorder.onstop = ()=>{
+    const blob = new Blob(recordedChunks,{type:"video/webm"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vibehunter649_reel.webm";
+    a.click();
+  };
+};
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(!analyser) return;
+
+  analyser.getByteFrequencyData(dataArray);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  const cx = canvas.width/2;
+  const cy = canvas.height/2;
+  const radius = 100;
+
+  for(let i=0;i<bufferLength;i++){
+    const barHeight = dataArray[i]*0.6;
+    const angle = (i*2*Math.PI)/bufferLength;
+
+    ctx.strokeStyle = `hsl(${i*6},100%,60%)`;
+    ctx.lineWidth = 3;
+
+    const x1 = cx + Math.cos(angle)*radius;
+    const y1 = cy + Math.sin(angle)*radius;
+    const x2 = cx + Math.cos(angle)*(radius+barHeight);
+    const y2 = cy + Math.sin(angle)*(radius+barHeight);
+
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+    ctx.stroke();
+  }
+}
+</script>
+
+</body>
+</html>
